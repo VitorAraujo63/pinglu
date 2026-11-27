@@ -8,7 +8,9 @@ código de verdade era exatamente o erro que a seção "Onde é fácil errar"
 deste documento já alertava contra. Hoje ele já carrega código: o analisador
 de expressões regulares (módulo 02), os autômatos finitos determinísticos (módulo 03)
 o autômato não determinístico com a construção de Thompson (módulo 04) e a
-determinização com a minimização (módulo 05).
+determinização com a minimização (módulo 05), e o sistema integrado que liga
+essas peças num programa só, `build/pinglu`, do texto do pattern à resposta
+sobre a cadeia (06).
 Nenhum analisador léxico, parser ou VM do Pinglu existe ainda.
 
 ## O que existe, e o papel de cada parte
@@ -37,7 +39,8 @@ pinglu/
 │   ├── 03_afd.h
 │   ├── 04_afn.h
 │   ├── 05_determinizacao.h
-│   └── 05_minimizacao.h
+│   ├── 05_minimizacao.h
+│   └── 06_sistema.h
 ├── src/                                 — o código do compilador, um .cpp por assunto
 │   ├── 02_regex_pinglu.cpp               — expressão regular -> árvore reduzida ao núcleo,
 │   │                                        com recusa e posição do erro
@@ -46,15 +49,21 @@ pinglu/
 │   ├── 04_afn.cpp                        — o AFN, a construção de Thompson, a simulação por
 │   │                                        conjunto de estados e a leitura da bateria
 │   ├── 05_determinizacao.cpp             — o AFD gerado e a construção de subconjuntos
-│   └── 05_minimizacao.cpp                — completar, descartar inacessíveis, refinamento de
-│                                            partições e a comparação das três máquinas
+│   ├── 05_minimizacao.cpp                — completar, descartar inacessíveis, refinamento de
+│   │                                        partições e a comparação das três máquinas
+│   ├── 06_sistema.cpp                    — o pipeline integrado: pattern -> árvore -> AFN -> AFD
+│   │                                        -> mínimo -> resposta, com o aviso de símbolo fora
+│   │                                        do alfabeto
+│   └── pinglu.cpp                        — o programa (main): lê pattern e cadeias dos argumentos
 ├── demos/                               — uma demonstração por módulo, com a saída esperada
 │   ├── 02_demo.cpp                       — reduções, notações equivalentes, erros com posição
 │   ├── 03_demo.cpp                       — tabelas, casos aceitos e recusados, conta de memória
 │   ├── 04_demo.cpp                       — construção com traço, custo previsto, bordas, equivalência
 │   │                                        com o módulo 03 e a bateria
-│   └── 05_demo.cpp                       — determinização e minimização contra o guia, as três
-│                                            máquinas comparadas e a explosão de estados
+│   ├── 05_demo.cpp                       — determinização e minimização contra o guia, as três
+│   │                                        máquinas comparadas e a explosão de estados
+│   └── 06_demo.cpp                       — o sistema integrado ponta a ponta: números da atividade,
+│                                            recusas com posição e a bateria pelo pipeline completo
 ├── scripts/
 │   └── verificar.py                     — consistência léxica dos exemplos e sincronia da
 │                                            lista de reservadas com classes_lexicas.md
@@ -87,7 +96,7 @@ trocar a implementação nunca signifique reescrever a especificação junto.
 
 ## O que `make verificar` roda
 
-Cinco coisas, nesta ordem, e para na primeira que falhar:
+Oito coisas, nesta ordem, e para na primeira que falhar:
 
 1. `scripts/verificar.py` — toda palavra reservada usada em `exemplos/` tem
    entrada em `classes_lexicas.md`, e a lista de reservadas do script é
@@ -104,10 +113,19 @@ Cinco coisas, nesta ordem, e para na primeira que falhar:
    a comparação das três máquinas (AFN, AFD e mínimo) nos dois saltos, a
    bateria no AFD e no mínimo, as classes léxicas contra o módulo 03 e a
    explosão de estados.
+6. `build/06_demo` — o sistema integrado ponta a ponta: os números da atividade
+   pelo pipeline completo, o pattern malformado recusado com posição, o símbolo
+   fora do alfabeto recusado com aviso e posição, e a bateria conferida à mão
+   passando inteira pelo pipeline.
+7. `build/pinglu "(a|b)*c" ababac abab` — o programa, como quem o usa o
+   chama; tem de sair com código 0.
+8. `! build/pinglu "(a|b*c" ababac` — um pattern malformado; o programa tem de
+   recusá-lo (código diferente de zero).
 
-As quatro demonstrações saem com código 1 se um caso divergir do esperado. É isso
+As cinco demonstrações saem com código 1 se um caso divergir do esperado. É isso
 que as torna testes, e não só exibição. Para rodar uma só: `make regex`,
-`make afd`, `make afn` ou `make determinizar`. Para apagar o que foi gerado: `make limpar`.
+`make afd`, `make afn`, `make determinizar` ou `make sistema`. Para compilar só o
+programa: `make pinglu`. Para apagar o que foi gerado: `make limpar`.
 
 Pré-requisitos: `make`, `g++` com suporte a C++20 e `python3` 3.9 ou superior
 (a sintaxe `set[str]` do script exige isso). Testado com `g++` 13.3 e
