@@ -10,8 +10,10 @@ namespace pinglu
     namespace
     {
 
-        // O analisador é recursivo-descendente escrito à mão, uma função por produção da
-        // gramática do pattern. Ele constrói a árvore já reduzida: as funções `novo*`
+        // O analisador é escrito à mão e segue a gramática do pattern (ver
+        // alternancia()). Era recursivo-descendente, uma função por produção; desde
+        // 28/11/2026 o grupo aninhado usa uma pilha própria em vez de recursão,
+        // para que a profundidade de aninhamento não dependa da pilha do sistema. Ele constrói a árvore já reduzida: as funções `novo*`
         // abaixo são as únicas que criam nós, e nenhuma delas cria nó de `+` ou `?`,
         // porque esses operadores não existem na árvore de saída. Também não existe
         // `novo*` para coringa — o Pinglu não tem esse operador no núcleo.
@@ -80,22 +82,61 @@ namespace pinglu
             // sob o fecho —, e compartilhar o mesmo índice nos dois lugares produziria
             // um grafo, não uma árvore: a construção de Thompson passaria duas vezes
             // pelos mesmos estados e geraria uma máquina errada.
+            //
+            // A cópia percorre a subárvore com uma pilha própria, e não com recursão:
+            // a recursão gastava um quadro da pilha de chamadas por nível, e
+            // `(aa...a)+` com 50.000 símbolos no grupo estourava a pilha. A ordem é a
+            // da versão recursiva (pós-ordem: filho esquerdo, filho direito, depois o
+            // pai), e por isso os nós da cópia nascem nos mesmos índices.
             std::size_t clonar(const std::size_t origem)
             {
-                const No &modelo = nos_[origem];
-                No copia;
-                copia.tipo = modelo.tipo;
-                copia.simbolo = modelo.simbolo;
-                // Os filhos precisam ser clonados ANTES de o pai entrar no vetor: o
-                // `push_back` invalida a referência `modelo`, então lemos tudo dela
-                // primeiro e só depois recorremos.
-                const std::size_t esquerdaOriginal = modelo.esquerda;
-                const std::size_t direitaOriginal = modelo.direita;
-                copia.esquerda =
-                    esquerdaOriginal == kSemFilho ? kSemFilho : clonar(esquerdaOriginal);
-                copia.direita = direitaOriginal == kSemFilho ? kSemFilho : clonar(direitaOriginal);
-                nos_.push_back(copia);
-                return nos_.size() - 1;
+                struct Pendente
+                {
+                    std::size_t original = 0;
+                    int filhosIniciados = 0; // 0: nenhum; 1: o esquerdo; 2: os dois
+                };
+                std::vector<Pendente> pendentes{Pendente{origem, 0}};
+                // As cópias já prontas cujo pai ainda não foi copiado. Na pós-ordem,
+                // as cópias dos filhos de um nó são sempre as últimas.
+                std::vector<std::size_t> copias;
+
+                while (!pendentes.empty())
+                {
+                    // Por valor: o `push_back` em `nos_` mais abaixo invalidaria uma
+                    // referência a `nos_[...]`.
+                    const No modelo = nos_[pendentes.back().original];
+                    Pendente &topo = pendentes.back();
+                    if (topo.filhosIniciados == 0 && modelo.esquerda != kSemFilho)
+                    {
+                        topo.filhosIniciados = 1;
+                        pendentes.push_back(Pendente{modelo.esquerda, 0}); // invalida `topo`
+                        continue;
+                    }
+                    if (topo.filhosIniciados <= 1 && modelo.direita != kSemFilho)
+                    {
+                        topo.filhosIniciados = 2;
+                        pendentes.push_back(Pendente{modelo.direita, 0}); // invalida `topo`
+                        continue;
+                    }
+
+                    No copia;
+                    copia.tipo = modelo.tipo;
+                    copia.simbolo = modelo.simbolo;
+                    if (modelo.direita != kSemFilho)
+                    {
+                        copia.direita = copias.back();
+                        copias.pop_back();
+                    }
+                    if (modelo.esquerda != kSemFilho)
+                    {
+                        copia.esquerda = copias.back();
+                        copias.pop_back();
+                    }
+                    nos_.push_back(copia);
+                    copias.push_back(nos_.size() - 1);
+                    pendentes.pop_back();
+                }
+                return copias.back();
             }
             // recorte:fim clonar-em-vez-de-compartilhar
 
@@ -127,67 +168,117 @@ namespace pinglu
             // --- produções ---------------------------------------------------------
 
             // recorte:inicio precedencia-por-descida
-            // alternancia := concatenacao ( '|' concatenacao )*
+            // A gramática do pattern:
+            //
+            //   alternancia  := concatenacao ( '|' concatenacao )*
+            //   concatenacao := repeticao+
+            //   repeticao    := atomo ( '*' | '+' | '?' )*
+            //   atomo        := SIMBOLO | '\' SIMBOLO | '[' classe ']' | '(' alternancia ')'
+            //
+            // A precedência continua vindo da gramática: `|` junta concatenações,
+            // que juntam repetições. O que mudou é que o grupo `( ... )` não chama
+            // mais a função de novo. A versão recursiva gastava um quadro da pilha
+            // de chamadas por grupo aninhado, e no Windows 4.000 grupos já
+            // estouravam a pilha e derrubavam o programa sem mensagem. Aqui cada
+            // grupo aberto é um Nivel numa pilha própria (std::vector, no heap).
+            //
+            // Os nós nascem na mesma ordem da versão recursiva, e os erros saem com
+            // as mesmas mensagens e nas mesmas posições.
+
+            // Um nível de alternância em andamento: o do pattern inteiro ou o de um
+            // grupo aberto.
+            struct Nivel
+            {
+                std::size_t alternativa = kSemFilho; // as concatenações já separadas por `|`
+                std::size_t sequencia = kSemFilho;   // a concatenação em curso
+            };
+
             std::size_t alternancia()
             {
-                std::size_t esquerda = concatenacao();
-                if (falhou_)
+                std::vector<Nivel> niveis{Nivel{}};
+                bool comecoDeConcatenacao = true;
+                while (true)
                 {
-                    return kSemFilho;
-                }
-                while (!fim() && atual() == '|')
-                {
-                    ++posicao_;
-                    const std::size_t direita = concatenacao();
+                    if (comecoDeConcatenacao)
+                    {
+                        if (fim() || atual() == '|' || atual() == ')')
+                        {
+                            return erroEm("esperava uma expressao aqui");
+                        }
+                        comecoDeConcatenacao = false;
+                    }
+
+                    // Uma repetição começa por um grupo ou por um átomo.
+                    if (atual() == '(')
+                    {
+                        ++posicao_;
+                        niveis.push_back(Nivel{});
+                        comecoDeConcatenacao = true;
+                        continue;
+                    }
+                    std::size_t item = atomo();
                     if (falhou_)
                     {
                         return kSemFilho;
                     }
-                    esquerda = novoBinario(TipoDeNo::Alternancia, esquerda, direita);
+
+                    // Fecha a repetição que acabou de ser lida e, quando o texto
+                    // segue com `)`, os grupos que terminam ali: o grupo fechado é o
+                    // item que recebe os sufixos e entra na concatenação de fora.
+                    while (true)
+                    {
+                        item = sufixos(item);
+                        Nivel &nivel = niveis.back();
+                        // recorte:inicio associatividade-na-arvore
+                        // A associatividade à esquerda está na FORMA da árvore, e não
+                        // numa nota escrita à parte: `abc` vira Concat(Concat(a,b),c).
+                        nivel.sequencia = nivel.sequencia == kSemFilho
+                                              ? item
+                                              : novoBinario(TipoDeNo::Concatenacao, nivel.sequencia, item);
+                        // recorte:fim associatividade-na-arvore
+                        if (!fim() && atual() != '|' && atual() != ')')
+                        {
+                            break; // a próxima repetição da mesma concatenação
+                        }
+
+                        // A concatenação terminou: entra na alternância do nível.
+                        nivel.alternativa = nivel.alternativa == kSemFilho
+                                                ? nivel.sequencia
+                                                : novoBinario(TipoDeNo::Alternancia, nivel.alternativa,
+                                                              nivel.sequencia);
+                        nivel.sequencia = kSemFilho;
+                        if (!fim() && atual() == '|')
+                        {
+                            ++posicao_;
+                            comecoDeConcatenacao = true;
+                            break;
+                        }
+
+                        // A alternância do nível terminou. No pattern inteiro, é o
+                        // resultado (o que sobrar do texto, como um `)` sem abertura,
+                        // é recusado por analisar()); num grupo, falta o `)`.
+                        if (niveis.size() == 1)
+                        {
+                            return nivel.alternativa;
+                        }
+                        if (fim() || atual() != ')')
+                        {
+                            return erroEm("falta o fecha-parenteses do grupo");
+                        }
+                        ++posicao_;
+                        item = nivel.alternativa;
+                        niveis.pop_back(); // invalida `nivel`: o laço pega o de fora
+                    }
                 }
-                return esquerda;
             }
             // recorte:fim precedencia-por-descida
 
-            // recorte:inicio associatividade-na-arvore
-            // concatenacao := repeticao+
-            // A associatividade à esquerda está na FORMA da árvore, e não numa nota
-            // escrita à parte: `abc` vira Concat(Concat(a,b),c).
-            std::size_t concatenacao()
-            {
-                if (fim() || atual() == '|' || atual() == ')')
-                {
-                    return erroEm("esperava uma expressao aqui");
-                }
-                std::size_t esquerda = repeticao();
-                if (falhou_)
-                {
-                    return kSemFilho;
-                }
-                while (!fim() && atual() != '|' && atual() != ')')
-                {
-                    const std::size_t direita = repeticao();
-                    if (falhou_)
-                    {
-                        return kSemFilho;
-                    }
-                    esquerda = novoBinario(TipoDeNo::Concatenacao, esquerda, direita);
-                }
-                return esquerda;
-            }
-            // recorte:fim associatividade-na-arvore
-
             // recorte:inicio reducao-ao-nucleo
-            // repeticao := atomo ( '*' | '+' | '?' )*
+            // Os sufixos de uma repetição, aplicados ao átomo ou ao grupo já lido.
             // Aqui moram as duas reduções ao núcleo. Aceitar sufixos repetidos custa um
             // laço e evita recusar `a**`, que é redundante mas não é malformado.
-            std::size_t repeticao()
+            std::size_t sufixos(std::size_t no)
             {
-                std::size_t no = atomo();
-                if (falhou_)
-                {
-                    return kSemFilho;
-                }
                 while (!fim() && (atual() == '*' || atual() == '+' || atual() == '?'))
                 {
                     const char sufixo = atual();
@@ -212,7 +303,9 @@ namespace pinglu
             }
             // recorte:fim reducao-ao-nucleo
 
-            // atomo := SIMBOLO | '\' SIMBOLO | '[' classe ']' | '(' alternancia ')'
+            // atomo := SIMBOLO | '\' SIMBOLO | '[' classe ']'
+            // O grupo '(' alternancia ')' é tratado em alternancia(), com a pilha de
+            // níveis, e nunca chega aqui.
             // Sem produção para `.`: o Pinglu não tem coringa (02_nucleo_minimo.md), e
             // um `.` no texto do padrão cai direto no ramo final da função, como
             // qualquer outro símbolo literal — é assim que ele passa a significar
@@ -224,21 +317,6 @@ namespace pinglu
                     return erroEm("expressao terminou antes do esperado");
                 }
                 const char simbolo = atual();
-                if (simbolo == '(')
-                {
-                    ++posicao_;
-                    const std::size_t interno = alternancia();
-                    if (falhou_)
-                    {
-                        return kSemFilho;
-                    }
-                    if (fim() || atual() != ')')
-                    {
-                        return erroEm("falta o fecha-parenteses do grupo");
-                    }
-                    ++posicao_;
-                    return interno;
-                }
                 if (simbolo == '[')
                 {
                     return classe();

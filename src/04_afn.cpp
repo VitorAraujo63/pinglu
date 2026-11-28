@@ -320,20 +320,30 @@ namespace pinglu
     namespace
     {
 
-        // Um caso por tipo de nó, e a recursão faz a composição. Nenhum caso olha
-        // dentro dos blocos que recebe: usa só a entrada e a saída de cada um.
-        // A ordem de criação dos estados (filho esquerdo, filho direito, depois
-        // os estados do próprio nó) é a que a construção feita à mão no material
-        // do módulo segue, e é por ela que a numeração do traço pode ser
-        // conferida contra a conta no papel.
-        Bloco construir(const Arvore &arvore, const std::size_t indice, Afn &afn)
+        // Quantos filhos cada tipo de nó tem: as folhas nenhum, o fecho só o
+        // esquerdo, a concatenação e a alternância os dois.
+        int quantidadeDeFilhos(const TipoDeNo tipo)
         {
-            if (indice >= arvore.nos.size())
+            switch (tipo)
             {
-                throw std::invalid_argument("construirThompson: arvore malformada (no inexistente).");
+            case TipoDeNo::Simbolo:
+            case TipoDeNo::Vazio:
+                return 0;
+            case TipoDeNo::Fecho:
+                return 1;
+            case TipoDeNo::Concatenacao:
+            case TipoDeNo::Alternancia:
+                return 2;
             }
-            const No &no = arvore.nos[indice];
+            throw std::logic_error("construirThompson: tipo de no sem regra de construcao.");
+        }
 
+        // Um caso por tipo de nó. Recebe os blocos dos filhos JÁ montados e
+        // cria só os estados e as transições do próprio nó. Nenhum caso olha
+        // dentro dos blocos que recebe: usa só a entrada e a saída de cada um.
+        // `esquerdo` e `direito` só têm significado quando o tipo tem esse filho.
+        Bloco montar(const No &no, const Bloco esquerdo, const Bloco direito, Afn &afn)
+        {
             switch (no.tipo)
             {
             // recorte:inicio thompson-caso-base
@@ -357,8 +367,6 @@ namespace pinglu
                 // uma transição vazia, e os estados NÃO se fundem: fundir
                 // funcionaria aqui e destruiria a propriedade das pontas, que é o
                 // que mantém a construção mecânica.
-                const Bloco esquerdo = construir(arvore, no.esquerda, afn);
-                const Bloco direito = construir(arvore, no.direita, afn);
                 afn.adicionarTransicao(esquerdo.saida, kEpsilon, direito.entrada);
                 return Bloco{esquerdo.entrada, direito.saida};
             }
@@ -366,8 +374,6 @@ namespace pinglu
             // recorte:inicio thompson-alternancia
             case TipoDeNo::Alternancia:
             {
-                const Bloco esquerdo = construir(arvore, no.esquerda, afn);
-                const Bloco direito = construir(arvore, no.direita, afn);
                 const Estado entrada = afn.novoEstado();
                 const Estado saida = afn.novoEstado();
                 afn.adicionarTransicao(entrada, kEpsilon, esquerdo.entrada);
@@ -380,7 +386,7 @@ namespace pinglu
             // recorte:inicio thompson-fecho
             case TipoDeNo::Fecho:
             {
-                const Bloco interno = construir(arvore, no.esquerda, afn);
+                const Bloco &interno = esquerdo;
                 const Estado entrada = afn.novoEstado();
                 const Estado saida = afn.novoEstado();
                 afn.adicionarTransicao(entrada, kEpsilon, interno.entrada);       // uma vez ou mais
@@ -397,6 +403,79 @@ namespace pinglu
             // este throw é a rede para um tipo de nó que um dia entre na árvore
             // sem regra aqui: falha alta, em vez de um bloco inventado.
             throw std::logic_error("construirThompson: tipo de no sem regra de construcao.");
+        }
+
+        // Um nó à espera na pilha da construção, com quantos filhos dele já
+        // foram mandados montar.
+        struct NoPendente
+        {
+            std::size_t indice = 0;
+            int filhosIniciados = 0;
+        };
+
+        // A composição percorre a árvore de baixo para cima, com uma pilha
+        // própria em vez da recursão. A recursão gastava um quadro da pilha de
+        // chamadas por nível da árvore, e um pattern de n símbolos em sequência
+        // tem altura n - 1: no Windows, 10.000 símbolos já estouravam a pilha e
+        // derrubavam o programa sem mensagem. Aqui a pilha é um std::vector, que
+        // cresce no heap.
+        //
+        // A ordem é a MESMA da recursão (pós-ordem: filho esquerdo, filho
+        // direito, depois os estados do próprio nó), que é a da construção
+        // feita à mão no material do módulo. É por ela que a numeração do traço
+        // pode ser conferida contra a conta no papel, e as demonstrações 04 e
+        // 05 conferem essa numeração.
+        Bloco construir(const Arvore &arvore, const std::size_t raiz, Afn &afn)
+        {
+            std::vector<NoPendente> pendentes{NoPendente{raiz, 0}};
+            // Os blocos já montados cujo pai ainda não foi montado. Na
+            // pós-ordem, os blocos dos filhos de um nó são sempre os últimos.
+            std::vector<Bloco> montados;
+
+            while (!pendentes.empty())
+            {
+                const std::size_t indice = pendentes.back().indice;
+                if (indice >= arvore.nos.size())
+                {
+                    throw std::invalid_argument("construirThompson: arvore malformada (no inexistente).");
+                }
+                // Numa árvore, nenhum caminho da raiz repete nó, então a pilha
+                // nunca passa do número de nós. Passar é ciclo: a recursão
+                // estouraria a pilha, e esta versão cresceria sem fim.
+                if (pendentes.size() > arvore.nos.size())
+                {
+                    throw std::invalid_argument("construirThompson: arvore malformada (ciclo).");
+                }
+                const No &no = arvore.nos[indice];
+                const int filhos = quantidadeDeFilhos(no.tipo);
+
+                NoPendente &topo = pendentes.back();
+                if (topo.filhosIniciados < filhos)
+                {
+                    const std::size_t filho = topo.filhosIniciados == 0 ? no.esquerda : no.direita;
+                    ++topo.filhosIniciados;
+                    pendentes.push_back(NoPendente{filho, 0}); // invalida `topo`: não é usado depois
+                    continue;
+                }
+
+                // Todos os filhos montados: os blocos deles estão no fim de
+                // `montados`, o direito por último.
+                Bloco esquerdo;
+                Bloco direito;
+                if (filhos == 2)
+                {
+                    direito = montados.back();
+                    montados.pop_back();
+                }
+                if (filhos >= 1)
+                {
+                    esquerdo = montados.back();
+                    montados.pop_back();
+                }
+                montados.push_back(montar(no, esquerdo, direito, afn));
+                pendentes.pop_back();
+            }
+            return montados.back();
         }
 
     } // namespace

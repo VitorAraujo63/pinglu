@@ -179,13 +179,32 @@ estarem nela.
 
 ## Limites e o que fica em aberto
 
-- **`construir` é recursiva.** A profundidade acompanha a altura da árvore, e
-  `n` símbolos em sequência dão altura `n - 1`. Medido (Linux, pilha de 8 MB, sem
-  otimização): a leitura do módulo 02 aguenta 1.000.000 de símbolos, a construção
-  funciona até 40.000 e estoura a pilha em 50.000. O limite depende da
-  plataforma e da otimização. Os três patterns de classes léxicas medidos têm no máximo
-  232 nós; um pattern gerado por outro programa poderia passar do limite, e então a
-  construção teria de virar uma repetição com pilha própria.
+- **`construir` deixou de ser recursiva** (27/11/2026). A versão recursiva gastava
+  um quadro da pilha de chamadas por nível da árvore, e `n` símbolos em sequência
+  dão altura `n - 1`. Medido sem otimização: no Linux (pilha de 8 MB), funcionava
+  até 40.000 símbolos e estourava em 50.000; no Windows (g++ 16.2, MSYS2),
+  funcionava com 9.000 e estourava com 10.000, derrubando o programa sem
+  mensagem. O sistema integrado (`build/pinglu`) recebe o pattern de quem o usa,
+  e "padrão longo derruba o programa" deixou de ser hipotético.
+
+  **Escolhido:** uma repetição com pilha própria (`std::vector`, no heap), em
+  pós-ordem: filho esquerdo, filho direito, depois os estados do próprio nó. É a
+  mesma ordem da recursão, então a numeração dos estados e a ordem das
+  transições não mudaram. Os cinco casos continuam um por tipo de nó, agora em
+  `montar`, que recebe os blocos dos filhos já prontos. Medido no Windows: a
+  construção funciona com 1.000.000 de símbolos. Conferido: as demonstrações 04,
+  05 e 06 imprimem exatamente o mesmo texto que antes, e os AFNs de 111 patterns
+  (os da bateria e cinco aninhados) têm os mesmos estados, as mesmas transições
+  por símbolo e os mesmos fechos vazios nas duas versões (comparação feita com um
+  programa descartável, fora do repositório).
+
+  **Descartado:** aumentar a pilha (opção do ligador ou uma thread com pilha
+  maior). A opção muda de um sistema para outro, e só empurraria o limite para
+  mais longe, sem eliminá-lo.
+
+  A pilha própria também acusa um ciclo na árvore (uma `Arvore` montada à mão
+  com erro): a pilha não pode passar do número de nós, e passar lança
+  `std::invalid_argument`. A versão recursiva estourava a pilha nesse caso.
 - **O fecho vazio aloca `visitado` por chamada** (ver "A simulação"): fica para o
   módulo 05, quando a simulação deixa de ser o caminho de execução.
 - **Estado de erro explícito** não existe no AFN: um símbolo sem transição tira o
@@ -195,3 +214,5 @@ estarem nela.
 ## Observação para o diário da construção
 
 A construção de Thompson passou da definição para o código quase sem adaptação: cada tipo de nó da árvore virou um case em src/04_afn.cpp (cinco, porque o Pinglu não tem coringa), e a composição dos blocos virou a recursão. Houve decisões próprias em relação ao projeto de referência: o rótulo da transição vazia é um int (-1) e não o byte zero, porque string e comentário do Pinglu aceitam qualquer byte, e o leitor da bateria reprova linhas malformadas. A bateria exemplos/07_casos_afn.txt tem 106 casos conferidos à mão e todos passam.
+
+Atualização (27/11/2026): a composição deixou de ser recursiva e passou a usar uma pilha própria, na mesma ordem. O motivo e a conferência estão em "Limites e o que fica em aberto".

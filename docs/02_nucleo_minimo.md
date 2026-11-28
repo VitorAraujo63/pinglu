@@ -101,3 +101,43 @@ escrever a redução dele usando os outros. Se conseguir, ele não pertence
 ao núcleo — a menos que exista, como poderia acontecer com o coringa mais
 adiante, uma razão de tamanho ou de ausência de caso de uso escrita ao
 lado.
+
+## A leitura sem recursão (28/11/2026)
+
+O analisador (`src/02_regex_pinglu.cpp`) era recursivo-descendente, e duas
+recursões dependiam do tamanho do pattern. Medido no Windows (g++ 16.2,
+MSYS2, sem otimização): cada `(` abria um nível de recursão, e `((…(a)…))`
+com 4.000 grupos estourava a pilha; a redução de `+` clonava a subárvore
+recursivamente, e `(aa…a)+` com 50.000 símbolos no grupo também estourava.
+Nos dois casos o programa morria sem mensagem. O sistema integrado
+(`build/pinglu`) recebe o pattern de quem o usa, e a atividade aceita só duas
+respostas: o resultado certo ou uma recusa que diga onde está o erro.
+
+**Escolhido:** pilhas próprias (`std::vector`, no heap), a mesma solução
+adotada na construção de Thompson (`docs/04_construcao_thompson.md`).
+
+- Na leitura, cada grupo aberto é um nível numa pilha, com a alternância e a
+  concatenação em andamento. A gramática e a precedência não mudaram: o grupo
+  só deixou de chamar a função de novo.
+- Em `clonar`, a cópia percorre a subárvore em pós-ordem com uma pilha (filho
+  esquerdo, filho direito, depois o pai), a mesma ordem da recursão.
+
+Medido depois: 1.000.000 de grupos aninhados e `(aa…a)+` com 1.000.000 de
+símbolos no grupo são lidos e construídos.
+
+**Conferido:** os nós nascem na mesma ordem e os erros saem iguais. Um
+programa descartável, fora do repositório, leu 300.132 patterns com as duas
+versões: os 106 da bateria, 26 escritos à mão e 300.000 sorteados sobre
+`ab()|*+?[]-\c`, com até 12 símbolos. A saída foi idêntica nos 44.190 aceitos
+(mesmas árvores, com os nós nos mesmos índices) e nos 255.942 recusados (mesma
+mensagem e mesma posição, nos 9 tipos de erro). As demonstrações 02, 04, 05 e
+06 imprimem o mesmo texto que antes.
+
+**Descartado:** aumentar a pilha do programa (opção do ligador) ou recusar um
+pattern acima de uma profundidade fixa. O primeiro muda de um sistema para
+outro e só empurra o limite. O segundo seria uma recusa legítima, com posição,
+mas recusaria patterns bem formados por uma limitação da implementação, e não
+da linguagem.
+
+**O que continua:** `formatarArvore` (a forma prefixa usada pela demonstração
+02) ainda é recursiva. O programa `pinglu` não a usa.

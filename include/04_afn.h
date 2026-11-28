@@ -2,8 +2,9 @@
 // construção de Thompson que o produz a partir da árvore de um pattern, e a
 // bateria de casos conferidos à mão.
 //
-// A construção tem um caso por tipo de nó da árvore, e a recursão faz a
-// composição. Todo caso devolve um bloco com exatamente uma entrada e uma
+// A construção tem um caso por tipo de nó da árvore, e a composição percorre a
+// árvore de baixo para cima, com uma pilha própria (não recursão: ver
+// docs/04_construcao_thompson.md, "Limites"). Todo caso devolve um bloco com exatamente uma entrada e uma
 // saída: essa interface uniforme é o que deixa compor blocos sem olhar dentro
 // deles. As transições vazias mantêm cada caso local, e em troca a máquina se
 // executa com um CONJUNTO de estados ativos, não com um estado corrente.
