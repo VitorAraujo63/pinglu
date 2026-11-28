@@ -18,7 +18,7 @@ Nenhum analisador léxico, parser ou VM do Pinglu existe ainda.
 ```
 pinglu/
 ├── README.md                           — apresentação, integrantes e como rodar
-├── Makefile                            — o comando único: "make verificar"
+├── Makefile                            — o comando único: "make verificar" (precisa de shell POSIX)
 ├── .gitignore                          — build/: binários gerados não se versionam
 ├── especificacao/
 │   ├── alfabeto.md                      — o alfabeto Σ da linguagem
@@ -65,6 +65,8 @@ pinglu/
 │   └── 06_demo.cpp                       — o sistema integrado ponta a ponta: números da atividade,
 │                                            recusas com posição e a bateria pelo pipeline completo
 ├── scripts/
+│   ├── compilar.py                      — o mesmo que o Makefile, em qualquer sistema:
+│   │                                       "python3 scripts/compilar.py verificar"
 │   └── verificar.py                     — consistência léxica dos exemplos e sincronia da
 │                                            lista de reservadas com classes_lexicas.md
 └── docs/
@@ -89,12 +91,13 @@ pinglu/
 o compilador vai ser escrito. `exemplos/` guarda os pares entrada/saída
 esperada. `include/` e `src/` guardam o que é compilado (as interfaces e as
 implementações), e `demos/` guarda o que o exercita.
-`scripts/` guarda o verificador, que confere a documentação contra os exemplos.
+`scripts/` guarda o verificador, que confere a documentação contra os exemplos,
+e `compilar.py`, que compila e roda os testes sem depender de `make` nem de shell POSIX.
 `docs/` guarda as decisões de projeto. Essa separação é a mesma que o material
 do professor recomenda: o que se lê fica isolado do que se compila, para que
 trocar a implementação nunca signifique reescrever a especificação junto.
 
-## O que `make verificar` roda
+## O que `make verificar` (ou `python3 scripts/compilar.py verificar`) roda
 
 Oito coisas, nesta ordem, e para na primeira que falhar:
 
@@ -120,12 +123,14 @@ Oito coisas, nesta ordem, e para na primeira que falhar:
 7. `build/pinglu "(a|b)*c" ababac abab` — o programa, como quem o usa o
    chama; tem de sair com código 0.
 8. `! build/pinglu "(a|b*c" ababac` — um pattern malformado; o programa tem de
-   recusá-lo (código diferente de zero).
+   recusá-lo (no `Makefile`, código diferente de zero; em `compilar.py`,
+   exatamente o código 1, o de padrão recusado).
 
 As cinco demonstrações saem com código 1 se um caso divergir do esperado. É isso
 que as torna testes, e não só exibição. Para rodar uma só: `make regex`,
 `make afd`, `make afn`, `make determinizar` ou `make sistema`. Para compilar só o
-programa: `make pinglu`. Para apagar o que foi gerado: `make limpar`.
+programa: `make pinglu`. Para apagar o que foi gerado: `make limpar`. Os mesmos
+alvos, com os mesmos nomes, existem em `scripts/compilar.py`.
 
 Pré-requisitos: `make`, `g++` com suporte a C++20 e `python3` 3.9 ou superior
 (a sintaxe `set[str]` do script exige isso). Testado com `g++` 13.3 e

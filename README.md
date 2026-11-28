@@ -32,11 +32,15 @@ de analisadores é usada: o reconhecimento sai das máquinas construídas aqui.
 
 ## Como executar
 
-Compile o programa (gera `build/pinglu`):
+Compile o programa (gera `build/pinglu`, ou `build/pinglu.exe` no Windows). O
+mesmo comando funciona em Linux, macOS e Windows (cmd ou PowerShell):
 
 ```
-make pinglu
+python3 scripts/compilar.py pinglu
 ```
+
+No Windows, o Python costuma se chamar `python` (ou `py`) em vez de `python3`.
+Quem tem `make` e um shell POSIX pode usar `make pinglu`, que faz o mesmo.
 
 Execute com o padrão e as cadeias como argumentos. Use aspas no padrão, porque
 `|`, `*` e os parênteses têm significado para o shell. A cadeia vazia é o
@@ -45,6 +49,8 @@ argumento vazio, `""`.
 ```
 ./build/pinglu "<padrao>" <cadeia> [<cadeia> ...]
 ```
+
+No Windows, o programa é `build\pinglu.exe` (no PowerShell, `.\build\pinglu.exe`).
 
 ### Exemplo completo
 
@@ -96,29 +102,35 @@ Código de saída do programa:
 
 ## Como rodar
 
-Pré-requisitos: `make`, `g++` com suporte a C++20 e `python3` 3.9 ou superior
-(testado com `g++` 13.3 e `python3` 3.12).
+Pré-requisitos: `g++` com suporte a C++20 e Python 3.9 ou superior, os dois no
+`PATH` (testado com `g++` 13.3 no Linux, `g++` 16.2 do MSYS2 no Windows e Python
+3.12). Para usar outro compilador, defina a variável de ambiente `CXX` (por
+exemplo, `CXX=clang++`). `make` e shell POSIX não são necessários.
 
 **Um único comando roda todos os testes** (módulos 02 a 06, inclusive as duas
 partes da atividade dos módulos 4 e 5 e o sistema integrado):
 
 ```
-make verificar
+python3 scripts/compilar.py verificar
 ```
 
-Ele sai com código diferente de zero se qualquer caso divergir do esperado.
-Para rodar só uma parte:
+Ele compila o que estiver desatualizado, roda tudo e sai com código diferente
+de zero se qualquer caso divergir do esperado. Para rodar só uma parte:
 
 ```
-make regex         # só o analisador de expressões regulares (02)
-make afd           # só os autômatos finitos determinísticos feitos à mão (03)
-make afn           # só o AFN, a construção de Thompson e a bateria conferida à mão (04)
-make determinizar  # módulo 05: determinização, minimização, as três máquinas e a explosão
-make minimizar     # o mesmo que make determinizar
-make sistema       # o sistema integrado ponta a ponta (06)
-make pinglu        # só compila o programa, build/pinglu
-make limpar        # apaga build/
+python3 scripts/compilar.py regex         # só o analisador de expressões regulares (02)
+python3 scripts/compilar.py afd           # só os autômatos finitos determinísticos feitos à mão (03)
+python3 scripts/compilar.py afn           # só o AFN, a construção de Thompson e a bateria conferida à mão (04)
+python3 scripts/compilar.py determinizar  # módulo 05: determinização, minimização, as três máquinas e a explosão
+python3 scripts/compilar.py minimizar     # o mesmo que determinizar
+python3 scripts/compilar.py sistema       # o sistema integrado ponta a ponta (06)
+python3 scripts/compilar.py pinglu        # só compila o programa, build/pinglu
+python3 scripts/compilar.py limpar        # apaga build/
 ```
+
+Os mesmos alvos existem no `Makefile` (`make verificar`, `make regex`, ...)
+para quem tem `make` e um shell POSIX. Os dois compilam as mesmas fontes com as
+mesmas opções (`-std=c++20 -Wall -Wextra -Werror`) e rodam os mesmos passos.
 
 A organização das pastas está em `docs/01_organizacao_repositorio.md`.
 
@@ -143,14 +155,15 @@ Os testes:
 | Testes de Thompson e da simulação (Parte 1)                                                               | `demos/04_demo.cpp`                     |
 | Testes da determinização, da minimização, das três máquinas e da explosão (Parte 2)                       | `demos/05_demo.cpp`                     |
 | Testes do sistema integrado: números da atividade, recusas com posição e a bateria pelo pipeline completo | `demos/06_demo.cpp`                     |
-| O programa chamado como quem o usa (aceita o padrão da atividade, recusa um malformado)                   | `make verificar` (duas últimas linhas)  |
+| O programa chamado como quem o usa (aceita o padrão da atividade, recusa um malformado)                   | `verificar` (dois últimos passos)       |
+| Compilação e execução de todos os testes, sem depender do sistema operacional                             | `scripts/compilar.py`                   |
 
 Decisões e medidas de cada módulo: `docs/04_construcao_thompson.md` e
 `docs/05_determinizacao_minimizacao.md`.
 
 ## Conferências pedidas pela atividade
 
-Saída de `make verificar` (as contagens do AFD e do mínimo incluem o estado de
+Saída de `verificar` (as contagens do AFD e do mínimo incluem o estado de
 erro quando ele é alcançável; a do AFN não):
 
 - `(a|b)*c`: AFN com **10 estados, 12 transições e 9 vazias**; aceita `ababac`
@@ -206,7 +219,7 @@ as três máquinas também precisam concordar em recusá-lo.
 Padrão construído de propósito: a linguagem das cadeias sobre {a, b} cujo
 **n-ésimo símbolo a partir do fim é `a`**, escrita como
 `(a|b)*a(a|b)...(a|b)`, com n − 1 cópias de `(a|b)`. Contagens impressas por
-`make determinizar` (seção H):
+`determinizar` (seção H):
 
 |   n | AFN | AFD | mínimo |  2ⁿ |
 | --: | --: | --: | -----: | --: |
@@ -278,12 +291,22 @@ Medido em 28/11/2026, no Windows 11 com `g++` 16.2 (MSYS2), sem otimização.
 
 **A compilação e os testes:**
 
-- **O `Makefile` exige um shell POSIX** (`mkdir -p`, `rm -rf`, `./build/...`,
-  `!`) e o comando `python3`. No Windows, o `make verificar` só roda dentro do
-  WSL ou do MSYS2 com `make` instalado; no prompt comum do Windows, não roda. O
-  código C++ em si compila nos dois sistemas.
-- **No Windows, o `g++` grava `build/pinglu.exe`**, e não `build/pinglu`. Por
-  isso, chamado de fora do MSYS2, o programa é `build\pinglu.exe`.
+- **O `Makefile` continua exigindo um shell POSIX** (`mkdir -p`, `rm -rf`,
+  `./build/...`, `!`) e o comando `python3`. No Windows fora do WSL ou do
+  MSYS2, use `scripts/compilar.py`, que faz o mesmo sem shell.
+- **Há duas descrições da compilação**, o `Makefile` e `scripts/compilar.py`.
+  Nada confere que as duas continuam iguais: um arquivo novo acrescentado só a
+  uma delas passa despercebido na outra.
+- **`scripts/compilar.py` foi testado com `g++`**, no Windows 11 (PowerShell
+  5.1, `g++` 16.2 do MSYS2 UCRT64). Não foi testado com `clang++` nem com o
+  MSVC (`cl`, que não aceita as opções do `g++`) e ainda não foi rodado no
+  Linux nem no macOS.
+- **O `g++` do MSYS2 chamado de dentro do Git Bash pode falhar sem mensagem.**
+  Na máquina de teste, com o `g++` do MSYS2 UCRT64 no `PATH` do Windows, a
+  compilação pelo Git Bash saiu com código 1 sem imprimir nada, e a mesma
+  compilação pelo PowerShell funcionou. A causa provável é o Git Bash pôr as
+  DLLs do seu próprio MinGW antes das do MSYS2 no `PATH`; não investigamos.
+  Use o PowerShell, o `cmd` ou o terminal do próprio MSYS2.
 
 **Fora do escopo por decisão** (não são defeitos; as razões estão em
 `docs/02_nucleo_minimo.md`):
