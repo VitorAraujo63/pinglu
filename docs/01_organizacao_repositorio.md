@@ -83,8 +83,10 @@ pinglu/
     │                                       em bytes e as pendências do alfabeto
     ├── 04_construcao_thompson.md        — a construção, a simulação, a bateria, as medidas e os
     │                                       defeitos injetados
-    └── 05_determinizacao_minimizacao.md — subconjuntos, refinamento de partições, as três
-                                            máquinas, a explosão e os argumentos de correção
+    ├── 05_determinizacao_minimizacao.md — subconjuntos, refinamento de partições, as três
+    │                                       máquinas, a explosão e os argumentos de correção
+    └── 06_testes_externos.md            — padrões e cadeias que o grupo não escolheu:
+                                            previsto × obtido, e o que deu diferente
 ```
 
 `especificacao/` guarda o vocabulário — o que existe independente de como

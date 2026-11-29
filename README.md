@@ -33,7 +33,8 @@ de analisadores é usada: o reconhecimento sai das máquinas construídas aqui.
 ## Como executar
 
 Compile o programa (gera `build/pinglu`, ou `build/pinglu.exe` no Windows). O
-mesmo comando funciona em Linux, macOS e Windows (cmd ou PowerShell):
+mesmo comando funciona no Linux e no Windows (cmd ou PowerShell), conferido no
+Ubuntu e no Windows 11:
 
 ```
 python3 scripts/compilar.py pinglu
@@ -157,6 +158,7 @@ Os testes:
 | Testes do sistema integrado: números da atividade, recusas com posição e a bateria pelo pipeline completo | `demos/06_demo.cpp`                     |
 | O programa chamado como quem o usa (aceita o padrão da atividade, recusa um malformado)                   | `verificar` (dois últimos passos)       |
 | Compilação e execução de todos os testes, sem depender do sistema operacional                             | `scripts/compilar.py`                   |
+| Padrões e cadeias que o grupo não escolheu (previsto × obtido)                                            | `docs/06_testes_externos.md`            |
 
 Decisões e medidas de cada módulo: `docs/04_construcao_thompson.md` e
 `docs/05_determinizacao_minimizacao.md`.
@@ -297,10 +299,11 @@ Medido em 28/11/2026, no Windows 11 com `g++` 16.2 (MSYS2), sem otimização.
 - **Há duas descrições da compilação**, o `Makefile` e `scripts/compilar.py`.
   Nada confere que as duas continuam iguais: um arquivo novo acrescentado só a
   uma delas passa despercebido na outra.
-- **`scripts/compilar.py` foi testado com `g++`**, no Windows 11 (PowerShell
-  5.1, `g++` 16.2 do MSYS2 UCRT64). Não foi testado com `clang++` nem com o
-  MSVC (`cl`, que não aceita as opções do `g++`) e ainda não foi rodado no
-  Linux nem no macOS.
+- **`scripts/compilar.py` foi testado só com `g++`**, no Windows 11
+  (PowerShell 5.1, `g++` 16.2 do MSYS2 UCRT64) e no Ubuntu, onde todos os
+  comandos deste README foram executados e funcionaram. Não foi testado com
+  `clang++` nem com o MSVC (`cl`, que não aceita as opções do `g++`), e não
+  foi rodado no macOS.
 - **O `g++` do MSYS2 chamado de dentro do Git Bash pode falhar sem mensagem.**
   Na máquina de teste, com o `g++` do MSYS2 UCRT64 no `PATH` do Windows, a
   compilação pelo Git Bash saiu com código 1 sem imprimir nada, e a mesma
@@ -316,14 +319,3 @@ Medido em 28/11/2026, no Windows 11 com `g++` 16.2 (MSYS2), sem otimização.
 - **O compilador do Pinglu não existe ainda.** Não há analisador léxico,
   analisador sintático nem máquina virtual. `scripts/verificar.py` só confere a
   consistência do vocabulário dos exemplos e não executa programa Pinglu nenhum.
-
-**Pendências da entrega:**
-
-- A previsão do número de estados do AFD, escrita antes de executar o padrão
-  do crescimento de estados, não foi registrada (ver "O crescimento de
-  estados").
-- O teste com padrões e cadeias escritos por pessoas de fora do grupo ainda não
-  foi feito nem registrado.
-- O código adaptado de terceiros ainda não está documentado em `docs/`, com a
-  fonte e o que o grupo alterou. Hoje só há o comentário no topo de
-  `include/02_regex_pinglu.h`, que cita o Peneira.
